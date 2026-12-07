@@ -13,9 +13,9 @@ import jakarta.validation.constraints.Size
 import jakarta.validation.Valid
 
 /**
- * 
- * @param currentPassword 
- * @param newPassword 
+ * パスワードを変更するリクエストの本文。
+ * @param currentPassword 現在のパスワード
+ * @param newPassword 新しいパスワード
  */
 data class ChangePasswordRequest(
 

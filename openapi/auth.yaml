@@ -1,12 +1,8 @@
 openapi: 3.0.3
 info:
   title: fullstack-lab 認証 API
-  version: 1.0.0
-  description: |
-    一般利用者（マイページ）のアカウント管理。Keycloak（realm: customer）の Admin API の前段として、
-    登録・参照・パスワード変更を提供する。内部ネットワーク専用で、BFF から呼ばれる。
-    ログイン（トークンの発行）は担当しない。ログインは前段（ALB / oauth2-proxy）が Keycloak のログイン画面へ誘導する。
-    この仕様から、コントローラーのインターフェースと DTO（このリポジトリ）と、クライアント auth-client（BFF 向け）を生成する。
+  version: 1.0.1
+  description: 一般利用者のアカウントの登録、参照、パスワードの変更を、Keycloak の Admin API を呼んで行う API。アカウントは Keycloak のユーザーとして Keycloak が保持し、この API はデータを保持しない。ログイン（トークンの発行）は行わず、呼び出し元の認証と認可も行わない。fullstack-lab では、BFF が呼び、Keycloak の realm は customer を使う。
 servers:
   - url: http://auth:8080
     description: コンテナ間（Compose のサービス名）
@@ -18,20 +14,25 @@ paths:
     post:
       tags: [customers]
       operationId: registerCustomer
-      summary: 会員登録（Keycloak にユーザーを作り、ロール customer を付与する）
+      summary: アカウントの登録
+      description: 一般利用者のアカウントを 1 件登録し、登録したアカウントを返す。アカウントは Keycloak のユーザーとして作成し、一般利用者を示す realm ロール customer を付与する。確認メールは送信せず、メールアドレスは確認済みとして登録する。
       requestBody:
+        description: 登録するアカウントの内容
         required: true
         content:
           application/json:
             schema: { $ref: '#/components/schemas/RegisterCustomerRequest' }
       responses:
         '201':
-          description: 登録済み。id は Keycloak のユーザー ID（ログイン後の JWT の sub と同じ）
+          description: アカウントを登録できた。id は Keycloak のユーザー ID（ログイン後の JWT の sub と同じ）
           content:
             application/json:
               schema: { $ref: '#/components/schemas/CustomerAccount' }
         '400':
-          $ref: '#/components/responses/Problem'
+          description: リクエストの本文が RegisterCustomerRequest の制約を満たさない。または、Keycloak が入力を拒否して 400 を返した
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
         '409':
           description: メールアドレスが登録済み
           content:
@@ -47,40 +48,52 @@ paths:
       tags: [customers]
       operationId: getCustomer
       summary: アカウントの参照
+      description: ID で指定したアカウントを 1 件返す。Keycloak のユーザーにメールアドレスが無いときはユーザー名を email として返し、姓か名が無いときは空の文字列を返す。Keycloak のユーザーが realm ロール customer を持つかどうかは確認しない。
       parameters:
         - $ref: '#/components/parameters/CustomerId'
       responses:
         '200':
-          description: アカウント
+          description: 指定した ID の Keycloak のユーザーがある
           content:
             application/json:
               schema: { $ref: '#/components/schemas/CustomerAccount' }
         '404':
-          $ref: '#/components/responses/Problem'
+          description: 指定した ID の Keycloak のユーザーが無い
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
   /auth/v1/customers/{id}/password:
     put:
       tags: [customers]
       operationId: changeCustomerPassword
-      summary: パスワード変更（現在のパスワードを Keycloak で確かめてから変える）
+      summary: パスワードの変更
+      description: ID で指定したアカウントの現在のパスワードを Keycloak で確認し、正しいときだけ新しいパスワードに変更する。新しいパスワードが現在のパスワードと同じかどうかは確認しない。
       parameters:
         - $ref: '#/components/parameters/CustomerId'
       requestBody:
+        description: 現在のパスワードと新しいパスワード
         required: true
         content:
           application/json:
             schema: { $ref: '#/components/schemas/ChangePasswordRequest' }
       responses:
         '204':
-          description: 変更済み
+          description: パスワードを変更できた
         '400':
-          $ref: '#/components/responses/Problem'
+          description: リクエストの本文が ChangePasswordRequest の制約を満たさない。または、Keycloak が入力を拒否して 400 を返した
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
         '403':
           description: 現在のパスワードが違う
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetail' }
         '404':
-          $ref: '#/components/responses/Problem'
+          description: 指定した ID の Keycloak のユーザーが無い
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
 components:
   parameters:
     CustomerId:
@@ -98,35 +111,39 @@ components:
   schemas:
     RegisterCustomerRequest:
       type: object
+      description: アカウントを登録するリクエストの本文。
       required: [email, familyName, givenName, password]
       properties:
         email:
           type: string
           maxLength: 254
           pattern: '^[^@ ]+@[^@ ]+[.][^@ ]+$'
-          description: ログイン ID を兼ねる
-        familyName: { type: string, minLength: 1, maxLength: 50 }
-        givenName: { type: string, minLength: 1, maxLength: 50 }
-        password: { type: string, format: password, minLength: 8, maxLength: 128 }
+          description: メールアドレス。ログイン ID を兼ねる
+        familyName: { type: string, minLength: 1, maxLength: 50, description: 姓 }
+        givenName: { type: string, minLength: 1, maxLength: 50, description: 名 }
+        password: { type: string, format: password, minLength: 8, maxLength: 128, description: ログインに使うパスワード }
     ChangePasswordRequest:
       type: object
+      description: パスワードを変更するリクエストの本文。
       required: [currentPassword, newPassword]
       properties:
-        currentPassword: { type: string, format: password, minLength: 1, maxLength: 128 }
-        newPassword: { type: string, format: password, minLength: 8, maxLength: 128 }
+        currentPassword: { type: string, format: password, minLength: 1, maxLength: 128, description: 現在のパスワード }
+        newPassword: { type: string, format: password, minLength: 8, maxLength: 128, description: 新しいパスワード }
     CustomerAccount:
       type: object
+      description: 一般利用者のアカウント。アカウントの登録と参照のレスポンスで返す。
       required: [id, email, familyName, givenName]
       properties:
         id: { type: string, description: Keycloak のユーザー ID（JWT の sub） }
-        email: { type: string }
-        familyName: { type: string }
-        givenName: { type: string }
+        email: { type: string, description: メールアドレス }
+        familyName: { type: string, description: 姓 }
+        givenName: { type: string, description: 名 }
     ProblemDetail:
       type: object
+      description: エラーの内容。RFC 9457 の Problem Details 形式（application/problem+json）で返す。
       properties:
-        type: { type: string }
-        title: { type: string }
-        status: { type: integer }
-        detail: { type: string }
-        instance: { type: string }
+        type: { type: string, description: エラーの種類を識別する URI }
+        title: { type: string, description: エラーの種類の短い説明 }
+        status: { type: integer, description: HTTP のステータスコード }
+        detail: { type: string, description: 発生したエラーの具体的な説明 }
+        instance: { type: string, description: 発生したエラーを識別する URI }

@@ -13,11 +13,11 @@ import jakarta.validation.constraints.Size
 import jakarta.validation.Valid
 
 /**
- * 
+ * 一般利用者のアカウント。アカウントの登録と参照のレスポンスで返す。
  * @param id Keycloak のユーザー ID（JWT の sub）
- * @param email 
- * @param familyName 
- * @param givenName 
+ * @param email メールアドレス
+ * @param familyName 姓
+ * @param givenName 名
  */
 data class CustomerAccount(
 
