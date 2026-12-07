@@ -13,12 +13,12 @@ import jakarta.validation.constraints.Size
 import jakarta.validation.Valid
 
 /**
- * 
- * @param type 
- * @param title 
- * @param status 
- * @param detail 
- * @param instance 
+ * エラーの内容。RFC 9457 の Problem Details 形式（application/problem+json）で返す。
+ * @param type エラーの種類を識別する URI
+ * @param title エラーの種類の短い説明
+ * @param status HTTP のステータスコード
+ * @param detail 発生したエラーの具体的な説明
+ * @param instance 発生したエラーを識別する URI
  */
 data class ProblemDetail(
 

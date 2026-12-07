@@ -27,19 +27,21 @@ package com.example.fullstacklab.authclient.models
 import com.fasterxml.jackson.annotation.JsonProperty
 
 /**
- * 
+ * パスワードを変更するリクエストの本文。
  *
- * @param currentPassword 
- * @param newPassword 
+ * @param currentPassword 現在のパスワード
+ * @param newPassword 新しいパスワード
  */
 
 
 data class ChangePasswordRequest (
 
+    /* 現在のパスワード */
     @param:JsonProperty("currentPassword")
     @get:JsonProperty("currentPassword")
     val currentPassword: kotlin.String,
 
+    /* 新しいパスワード */
     @param:JsonProperty("newPassword")
     @get:JsonProperty("newPassword")
     val newPassword: kotlin.String

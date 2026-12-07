@@ -27,30 +27,33 @@ package com.example.fullstacklab.authclient.models
 import com.fasterxml.jackson.annotation.JsonProperty
 
 /**
- * 
+ * アカウントを登録するリクエストの本文。
  *
- * @param email ログイン ID を兼ねる
- * @param familyName 
- * @param givenName 
- * @param password 
+ * @param email メールアドレス。ログイン ID を兼ねる
+ * @param familyName 姓
+ * @param givenName 名
+ * @param password ログインに使うパスワード
  */
 
 
 data class RegisterCustomerRequest (
 
-    /* ログイン ID を兼ねる */
+    /* メールアドレス。ログイン ID を兼ねる */
     @param:JsonProperty("email")
     @get:JsonProperty("email")
     val email: kotlin.String,
 
+    /* 姓 */
     @param:JsonProperty("familyName")
     @get:JsonProperty("familyName")
     val familyName: kotlin.String,
 
+    /* 名 */
     @param:JsonProperty("givenName")
     @get:JsonProperty("givenName")
     val givenName: kotlin.String,
 
+    /* ログインに使うパスワード */
     @param:JsonProperty("password")
     @get:JsonProperty("password")
     val password: kotlin.String

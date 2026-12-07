@@ -27,12 +27,12 @@ package com.example.fullstacklab.authclient.models
 import com.fasterxml.jackson.annotation.JsonProperty
 
 /**
- * 
+ * 一般利用者のアカウント。アカウントの登録と参照のレスポンスで返す。
  *
  * @param id Keycloak のユーザー ID（JWT の sub）
- * @param email 
- * @param familyName 
- * @param givenName 
+ * @param email メールアドレス
+ * @param familyName 姓
+ * @param givenName 名
  */
 
 
@@ -43,14 +43,17 @@ data class CustomerAccount (
     @get:JsonProperty("id")
     val id: kotlin.String,
 
+    /* メールアドレス */
     @param:JsonProperty("email")
     @get:JsonProperty("email")
     val email: kotlin.String,
 
+    /* 姓 */
     @param:JsonProperty("familyName")
     @get:JsonProperty("familyName")
     val familyName: kotlin.String,
 
+    /* 名 */
     @param:JsonProperty("givenName")
     @get:JsonProperty("givenName")
     val givenName: kotlin.String
