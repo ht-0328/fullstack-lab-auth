@@ -1,54 +1,156 @@
 # fullstack-lab-auth
 
-認証 API（Kotlin + Spring Boot）と、一般利用者向け IdP である Keycloak の realm `customer` の定義。[fullstack-lab](https://github.com/ht-0328/fullstack-lab) の一部で、BFF からアカウントの登録・参照・パスワード変更を依頼される内部サービスです。ログイン（トークンの発行）は担当せず、前段（ローカル: oauth2-proxy、AWS: ALB）が Keycloak のログイン画面へ誘導します。設計は fullstack-lab の `docs/design/auth/`（全体像は `docs/design/auth/README.md`）にあります。
+学習用のタスク管理アプリ [fullstack-lab](https://github.com/ht-0328/fullstack-lab) の中で、一般利用者のアカウントを管理する API（認証 API）です。Keycloak の realm `customer` の定義も、このリポジトリにあります。
+
+- 機能: アカウントの登録、参照、パスワード変更
+- 対象外: ログイン（トークンの発行）と、社員のアカウント。ログインは、Keycloak のログイン画面で行う
+- 言語とフレームワーク: Kotlin、Spring Boot
+- 呼び出し元: fullstack-lab では、BFF（画面専用のサーバー側 API。[fullstack-lab-web](https://github.com/ht-0328/fullstack-lab-web) にある）が呼ぶ
+- DB: なし。アカウントは、Keycloak（ログインを受け付けて、トークンを発行するサービス）に登録する
+- 外部 API: Keycloak の Admin API（Keycloak のユーザーを作成、更新する管理用の API）
+- 呼び出し元の認証と認可: 行わない。この API は、呼び出し元を確かめない。fullstack-lab では、BFF が行う
+- 外部公開: fullstack-lab ではしない。入口の Nginx は、この API へリクエストを転送しない
+- サブモジュール: fullstack-lab の `auth/`
+
+```
+ブラウザ ─▶ Nginx ─▶ BFF ─▶ 認証 API（このリポジトリ）─▶ Keycloak（realm customer）
+```
+
+全体の構成と起動の手順は、[fullstack-lab の README](https://github.com/ht-0328/fullstack-lab#readme) にあります。
+
+## エンドポイント
+
+リクエストと応答の項目は、[openapi/auth.yaml](openapi/auth.yaml) にあります。
+
+| 機能 | メソッドとパス | 説明 |
+|---|---|---|
+| アカウントの登録 | `POST /auth/v1/customers` | メールアドレス、姓、名、パスワードを受け取り、Keycloak にユーザーを作る。作ったユーザーに、ロール `customer` を付ける。登録したアカウントを返す |
+| アカウントの参照 | `GET /auth/v1/customers/{id}` | ID で指定したアカウントの、メールアドレス、姓、名を返す |
+| パスワード変更 | `PUT /auth/v1/customers/{id}/password` | 現在のパスワードと、新しいパスワードを受け取る。現在のパスワードが正しければ、新しいパスワードに変える |
+
+- ID は、Keycloak のユーザー ID です。ログイン後のトークンに入る `sub` と同じ値です。
+
+## フォルダ構成
 
 ```
 auth/
-├── openapi/auth.yaml        # 契約（正）
-├── keycloak/import/         # realm customer の定義（テストユーザー、OIDC クライアント、認証 API 用のサービスアカウント）
-├── client/                  # publish するクライアントライブラリ（auth-client）
-├── karate/                  # Karate（本物の Keycloak に対して契約どおりの振る舞いを確認）
-├── compose.test.yaml        # 認証 API と Keycloak だけを立てて Karate を実行する
-└── src/                     # Spring Boot
+├── openapi/auth.yaml                     # OpenAPI の仕様
+├── src/main/kotlin/                      # API の実装（手で書くコード）
+├── src/generated/                        # 仕様から生成したコード（手で直さない）
+├── src/test/                             # 単体テスト
+├── client/                               # この API を呼ぶためのライブラリ auth-client
+├── keycloak/import/customer-realm.json   # Keycloak の realm customer の定義
+├── karate/                               # API テスト
+├── compose.test.yaml                     # API テスト用の Compose の定義
+├── Dockerfile                            # API のイメージ。単体テストもここで動かす
+└── build.gradle.kts、gradle.properties   # ビルドの設定と、API のバージョン
 ```
 
-## 契約が正
+## Keycloak への接続
 
-[openapi/auth.yaml](openapi/auth.yaml) が契約です。次を生成し、生成コードは git で管理します（手で直さず、仕様を直して生成し直します）。
+- この API は、Keycloak の Admin API を呼んで、ユーザーを作成、取得、更新します。
+- Admin API は、Keycloak のクライアント `auth-api` のサービスアカウント（人ではなく、プログラムが使うアカウント）で呼びます。
+- 接続先は、次の環境変数で決まります（[application.yml](src/main/resources/application.yml)）。
 
-| 生成物 | 使う側 |
-|---|---|
-| コントローラーのインターフェースと DTO（`src/generated`） | [CustomerController](src/main/kotlin/com/example/fullstacklab/auth/customer/CustomerController.kt) が `CustomersApi` を実装する |
-| クライアント `com.example.fullstacklab:auth-client`（[client/](client/)、生成物は `client/src/generated`） | BFF。Maven リポジトリ経由でバージョン指定で依存する |
+| 環境変数 | 説明 | 既定値 |
+|---|---|---|
+| `KEYCLOAK_BASE_URL` | Keycloak の URL | なし（必須） |
+| `KEYCLOAK_REALM` | realm の名前 | `customer` |
+| `AUTH_API_CLIENT_ID` | Admin API を呼ぶクライアントの ID | `auth-api` |
+| `AUTH_API_CLIENT_SECRET` | そのクライアントのシークレット | なし（必須） |
 
-仕様を変えたら `./gradlew generate` で生成し直し、生成物も同じコミットに含めます（ホストに JDK が無ければ fullstack-lab の `./scripts/generate.sh`）。`docker build --target test .` はテストの前に生成し直して差分がないことを確かめるので（`check-generated` ステージ）、生成し忘れや手で直した生成コードは CI で落ちます。
+## realm `customer` の定義
 
-契約を変えるときは `openapi/auth.yaml` の `info.version` と [gradle.properties](gradle.properties) の `version` を同時に上げます。
+- realm は、Keycloak の中で、ユーザーと設定を分ける単位です。一般利用者は、realm `customer` に登録します。
+- 定義は [keycloak/import/customer-realm.json](keycloak/import/customer-realm.json) にあります。
+- 定義の中身は、次の 4 つです。
+  - ロール `customer`
+  - ログインに使うクライアント `fullstack-lab-customer`
+  - この API が Admin API を呼ぶためのクライアント `auth-api`
+  - テストユーザー `alice`、`bob`
+- Keycloak は、起動時にこのファイルを取り込みます（起動オプション `--import-realm`）。
+- ファイルの中の `${...}` は、Keycloak が起動時に環境変数の値で置き換えます。シークレットをファイルに書かないためです。
+- fullstack-lab の Compose も、このファイルを Keycloak に渡しています。
 
-## Keycloak との関係
+## OpenAPI の仕様と生成コード
 
-| 操作 | Keycloak の呼び出し |
-|---|---|
-| 登録 `POST /auth/v1/customers` | Admin API でユーザーを作り（ユーザー名 = メールアドレス、確認済み）、realm ロール `customer` を付与する。付与に失敗したらユーザーを削除する |
-| 参照 `GET /auth/v1/customers/{id}` | Admin API でユーザーを取得する |
-| パスワード変更 `PUT /auth/v1/customers/{id}/password` | 現在のパスワードで Resource Owner Password Credentials のトークンが取れるかを確かめてから、Admin API でパスワードを設定する |
+- [openapi/auth.yaml](openapi/auth.yaml) は、リクエストと応答の形を書いた OpenAPI の仕様です。
+- fullstack-lab では、この仕様を「契約」とも呼びます。
+- 仕様から、次の 2 つのコードを生成します。
 
-Admin API はクライアント `auth-api` のサービスアカウント（`realm-management` の `manage-users` / `view-users` と、realm ロールの ID を引くための `view-realm`）で呼びます。設定は環境変数 `KEYCLOAK_BASE_URL`、`KEYCLOAK_REALM`、`AUTH_API_CLIENT_ID`、`AUTH_API_CLIENT_SECRET` です（[application.yml](src/main/resources/application.yml)）。
+| 生成物 | 出力先 | 説明 |
+|---|---|---|
+| サーバー側のコード | `src/generated` | リクエストを受け取るクラスのインターフェースと、リクエストと応答のクラス。[CustomerController](src/main/kotlin/com/example/fullstacklab/auth/customer/CustomerController.kt) が、このインターフェースを実装する |
+| `auth-client` | `client/src/generated` | この API を呼ぶためのライブラリ（API クライアント） |
 
-realm の定義 [keycloak/import/customer-realm.json](keycloak/import/customer-realm.json) は Keycloak の `--import-realm` で取り込みます。`${...}` は Keycloak が起動時の環境変数で置き換えます。
+- 生成したコードは git に入れます。手では直しません。
+- 生成し忘れと手での修正は、`docker build --target test .` が見つけます（[Dockerfile](Dockerfile) の `check-generated` ステージ）。
+
+## API クライアント `auth-client`
+
+- この API を呼ぶときは、`auth-client` を使います。HTTP のリクエストを自分で組み立てずに、関数の呼び出しで API を呼べます。
+- `auth-client` は Kotlin のライブラリで、仕様から生成します。
+- 呼び出しに使うクラスは [CustomersApi](client/src/generated/kotlin/com/example/fullstacklab/authclient/apis/CustomersApi.kt) です。
+- fullstack-lab では、BFF が使っています。
+
+### 依存の追加
+
+呼ぶ側の `build.gradle.kts` に、次の 1 行を足します。
+
+```kotlin
+implementation("com.example.fullstacklab:auth-client:<バージョン>")
+```
+
+- バージョンは、この API のバージョンと同じです（[gradle.properties](gradle.properties) の `version`）。
+- 取得元は、`auth-client` を publish した Maven リポジトリです。
+
+### publish
+
+- publish は、`auth-client` を Maven リポジトリ（Java と Kotlin のライブラリの置き場）に登録することです。呼ぶ側は、そこから取得します。
+- publish 済みのバージョンは上書きしません。API を変えたら、バージョンを上げます。
+- main にマージすると、CI が GitHub Packages（GitHub が提供するライブラリの置き場）へ publish します。テストが通ったときだけです。同じバージョンが publish 済みなら、何もしません。
+
+手元で publish するコマンドは、次のとおりです。
+
+```bash
+./gradlew :client:publish
+```
+
+- ホストに JDK が無いときは、fullstack-lab の `./scripts/publish-clients.sh` を使います。
+- publish 先は、次の環境変数で決まります。
+
+| 環境変数 | 説明 | 既定値 |
+|---|---|---|
+| `MAVEN_REPO_PUBLISH_URL` | publish 先の Maven リポジトリの URL | `http://localhost:8081/releases`（fullstack-lab がローカルで起動する Maven リポジトリ Reposilite） |
+| `MAVEN_REPO_USER`、`MAVEN_REPO_PASSWORD` | publish 先の資格情報 | 空 |
+
+## API の変更手順
+
+1. [openapi/auth.yaml](openapi/auth.yaml) を直します。
+2. バージョンを上げます。次の 2 か所を同じ値にします。値が違うと publish が失敗します。
+   - [openapi/auth.yaml](openapi/auth.yaml) の `info.version`
+   - [gradle.properties](gradle.properties) の `version`
+3. `./gradlew generate` でコードを生成し直します。ホストに JDK が無いときは、fullstack-lab の `./scripts/generate.sh` を使います。
+4. 実装とテストを直します。
+5. 生成したコードも同じコミットに含めて、PR を出します。
+6. PR を main にマージします。CI が、新しいバージョンの `auth-client` を publish します。
+7. この API を呼ぶ側で、`auth-client` のバージョンを上げます。fullstack-lab では、`web` リポジトリの `bff/gradle.properties` にある `authClientVersion` です。
 
 ## テスト
 
-| 種類 | 実行 | 確認すること |
+テストは 2 種類です。どちらも Docker の中で動きます。ホストに JDK は要りません。
+
+| 種類 | コマンド | 確認内容 |
 |---|---|---|
-| 単体テスト | `docker build --target test .` | [CustomerAccountServiceTest](src/test/kotlin/com/example/fullstacklab/auth/customer/CustomerAccountServiceTest.kt)：トークンの取得と使い回し、ユーザー作成とロール付与の手順と本文、409 / 404 / 現在のパスワード不一致の変換、付与失敗時の削除 |
-| API テスト（Karate） | `docker compose -f compose.test.yaml build && docker compose -f compose.test.yaml run --rm karate` | [karate/features/customers.feature](karate/features/customers.feature)：本物の Keycloak に対して、登録 → 参照 → 重複 409 → パスワード変更 → 新しいパスワードでトークンが取れロール `customer` が入っていること、入力エラー 400、未知の ID の 404 |
+| 単体テスト | `docker build --target test .` | 生成したコードが仕様と一致すること。Keycloak の Admin API の呼び出し（[CustomerAccountServiceTest](src/test/kotlin/com/example/fullstacklab/auth/customer/CustomerAccountServiceTest.kt)） |
+| API テスト | `docker compose -f compose.test.yaml build && docker compose -f compose.test.yaml run --rm karate` | 起動した API が、仕様どおりの応答を返すこと（[customers.feature](karate/features/customers.feature)） |
 
-終わったら `docker compose -f compose.test.yaml down -v` で片付けます。
+- **API テストのツール**: Karate（HTTP の API をテストするツール）です。
+- **API テストの構成**: [compose.test.yaml](compose.test.yaml) が、この API と Keycloak だけを起動します。Keycloak は実物で、realm `customer` の定義を取り込みます。他のリポジトリは要りません。
+- **API テストの停止と削除**: `docker compose -f compose.test.yaml down -v`
+- **全体構成での実行**: fullstack-lab の `./scripts/api-test.sh` を使います。
+- **CI**: PR と main への push で、この 2 種類を実行します（[.github/workflows/ci.yml](.github/workflows/ci.yml)）。
 
-## コマンド
+## 設計の文書
 
-```bash
-docker build --target test .      # 生成 + 単体テスト
-./gradlew :client:publish         # クライアントを publish（環境変数は api リポジトリと同じ）
-```
+- エンドポイントごとの処理、Keycloak の呼び出し、realm `customer` の設定、エラー応答: fullstack-lab の [docs/design/auth/](https://github.com/ht-0328/fullstack-lab/blob/main/docs/design/auth/README.md)
