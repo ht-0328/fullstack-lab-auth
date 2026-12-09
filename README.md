@@ -20,7 +20,7 @@
 
 ## エンドポイント
 
-リクエストと応答の項目は、[openapi/auth.yaml](openapi/auth.yaml) にあります。
+リクエストとレスポンスの項目は、[openapi/auth.yaml](openapi/auth.yaml) にあります。
 
 | 機能 | メソッドとパス | 説明 |
 |---|---|---|
@@ -74,13 +74,13 @@ auth/
 
 ## OpenAPI の仕様と生成コード
 
-- [openapi/auth.yaml](openapi/auth.yaml) は、リクエストと応答の形を書いた OpenAPI の仕様です。
+- [openapi/auth.yaml](openapi/auth.yaml) は、リクエストとレスポンスの形式を書いた OpenAPI の仕様です。
 - fullstack-lab では、この仕様を「契約」とも呼びます。
 - 仕様から、次の 2 つのコードを生成します。
 
 | 生成物 | 出力先 | 説明 |
 |---|---|---|
-| サーバー側のコード | `src/generated` | リクエストを受け取るクラスのインターフェースと、リクエストと応答のクラス。[CustomerController](src/main/kotlin/com/example/fullstacklab/auth/customer/CustomerController.kt) が、このインターフェースを実装する |
+| サーバー側のコード | `src/generated` | リクエストを受け取るクラスのインターフェースと、リクエストとレスポンスのクラス。[CustomerController](src/main/kotlin/com/example/fullstacklab/auth/customer/CustomerController.kt) が、このインターフェースを実装する |
 | `auth-client` | `client/src/generated` | この API を呼ぶためのライブラリ（API クライアント） |
 
 - 生成したコードは git に入れます。手では直しません。
@@ -143,7 +143,7 @@ implementation("com.example.fullstacklab:auth-client:<バージョン>")
 | 種類 | コマンド | 確認内容 |
 |---|---|---|
 | 単体テスト | `docker build --target test .` | 生成したコードが仕様と一致すること。Keycloak の Admin API の呼び出し（[CustomerAccountServiceTest](src/test/kotlin/com/example/fullstacklab/auth/customer/CustomerAccountServiceTest.kt)） |
-| API テスト | `docker compose -f compose.test.yaml build && docker compose -f compose.test.yaml run --rm karate` | 起動した API が、仕様どおりの応答を返すこと（[customers.feature](karate/features/customers.feature)） |
+| API テスト | `docker compose -f compose.test.yaml build && docker compose -f compose.test.yaml run --rm karate` | 起動した API が、仕様どおりのレスポンスを返すこと（[customers.feature](karate/features/customers.feature)） |
 
 - **API テストのツール**: Karate（HTTP の API をテストするツール）です。
 - **API テストの構成**: [compose.test.yaml](compose.test.yaml) が、この API と Keycloak だけを起動します。Keycloak は実物で、realm `customer` の定義を取り込みます。他のリポジトリは要りません。
@@ -153,4 +153,4 @@ implementation("com.example.fullstacklab:auth-client:<バージョン>")
 
 ## 設計の文書
 
-- エンドポイントごとの処理、Keycloak の呼び出し、realm `customer` の設定、エラー応答: fullstack-lab の [docs/design/auth/](https://github.com/ht-0328/fullstack-lab/blob/main/docs/design/auth/README.md)
+- エンドポイントごとの処理内容、Keycloak の呼び出し、realm `customer` の設定、エラーレスポンス: fullstack-lab の [docs/design/auth/](https://github.com/ht-0328/fullstack-lab/blob/main/docs/design/auth/README.md)
